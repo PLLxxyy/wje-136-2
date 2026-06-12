@@ -1,5 +1,5 @@
 import { CalendarClock, GaugeCircle, Navigation, Wrench } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { EChart, FleetStatusChart } from '../components/charts';
 import { EmptyState, StatCard, StatusBadge, StatusRing } from '../components/common';
 import { statusColors } from '../constants/chartColors';
@@ -194,7 +194,7 @@ function VehicleDetail({ vehicle, activeShipment }: { vehicle?: FleetVehicle; ac
     addMaintenanceRecord(vehicle.plateNo, record, nextMaintenanceDate);
     addCost({
       id: `COST-MT-${Date.now()}`,
-      shipmentId: vehicle.currentShipmentId ?? '',
+      ...(vehicle.currentShipmentId ? { shipmentId: vehicle.currentShipmentId } : {}),
       type: CostType.Maintenance,
       amount: cost,
       date: now,
