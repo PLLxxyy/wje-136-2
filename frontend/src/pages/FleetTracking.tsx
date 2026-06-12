@@ -1,5 +1,5 @@
 import { CalendarClock, GaugeCircle, Navigation, Wrench } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { EChart, FleetStatusChart } from '../components/charts';
 import { EmptyState, StatCard, StatusBadge, StatusRing } from '../components/common';
 import { statusColors } from '../constants/chartColors';
@@ -141,6 +141,8 @@ function VehicleDetail({ vehicle, activeShipment }: { vehicle?: FleetVehicle; ac
     return <EmptyState title="暂无车辆" description="切换筛选条件查看车辆详情。" />;
   }
 
+  const currentVehicle = vehicle;
+
   const option = {
     color: [theme.palette[1]],
     tooltip: {
@@ -179,8 +181,8 @@ function VehicleDetail({ vehicle, activeShipment }: { vehicle?: FleetVehicle; ac
 
     const now = new Date().toISOString();
     const record: MaintenanceRecord = {
-      id: `MT-${vehicle.plateNo}-${Date.now()}`,
-      plateNo: vehicle.plateNo,
+      id: `MT-${currentVehicle.plateNo}-${Date.now()}`,
+      plateNo: currentVehicle.plateNo,
       items: formItems.trim(),
       cost,
       date: now,
@@ -191,14 +193,14 @@ function VehicleDetail({ vehicle, activeShipment }: { vehicle?: FleetVehicle; ac
     nextDate.setDate(nextDate.getDate() + 60);
     const nextMaintenanceDate = nextDate.toISOString();
 
-    addMaintenanceRecord(vehicle.plateNo, record, nextMaintenanceDate);
+    addMaintenanceRecord(currentVehicle.plateNo, record, nextMaintenanceDate);
     addCost({
       id: `COST-MT-${Date.now()}`,
-      ...(vehicle.currentShipmentId ? { shipmentId: vehicle.currentShipmentId } : {}),
+      shipmentId: currentVehicle.currentShipmentId ?? '',
       type: CostType.Maintenance,
       amount: cost,
       date: now,
-      note: `${vehicle.plateNo} 保养：${formItems.trim()}`,
+      note: `${currentVehicle.plateNo} 保养：${formItems.trim()}`,
     });
 
     setFormItems('');
