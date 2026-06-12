@@ -1,14 +1,15 @@
-import { CalendarClock, GaugeCircle, Navigation } from 'lucide-react';
+import { CalendarClock, GaugeCircle, Navigation, Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EChart, FleetStatusChart } from '../components/charts';
 import { EmptyState, StatCard, StatusBadge, StatusRing } from '../components/common';
 import { statusColors } from '../constants/chartColors';
 import { useChartTheme } from '../hooks/useChartTheme';
 import { useFilters } from '../hooks/useFilters';
+import { useCostStore } from '../stores/costStore';
 import { useFleetStore } from '../stores/fleetStore';
 import { useShipmentStore } from '../stores/shipmentStore';
-import { FleetVehicle } from '../types';
-import { VEHICLE_STATUS_LABELS, VehicleStatus } from '../types/enums';
+import { FleetVehicle, MaintenanceRecord } from '../types';
+import { CostType, VEHICLE_STATUS_LABELS, VehicleStatus } from '../types/enums';
 import { formatDate, formatDateTime } from '../utils/date';
 import { formatDistance } from '../utils/formatDistance';
 
@@ -129,6 +130,12 @@ function FilterButton({ active, label, onClick }: { active: boolean; label: stri
 
 function VehicleDetail({ vehicle, activeShipment }: { vehicle?: FleetVehicle; activeShipment?: { waybillNo: string; destinationAddress: string } }) {
   const theme = useChartTheme();
+  const addMaintenanceRecord = useFleetStore((state) => state.addMaintenanceRecord);
+  const addCost = useCostStore((state) => state.addCost);
+  const [showForm, setShowForm] = useState(false);
+  const [formItems, setFormItems] = useState('');
+  const [formCost, setFormCost] = useState('');
+  const [formNote, setFormNote] = useState('');
 
   if (!vehicle) {
     return <EmptyState title="暂无车辆" description="切换筛选条件查看车辆详情。" />;
@@ -165,6 +172,41 @@ function VehicleDetail({ vehicle, activeShipment }: { vehicle?: FleetVehicle; ac
     ],
   };
 
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const cost = Number(formCost);
+    if (!formItems.trim() || isNaN(cost) || cost <= 0) return;
+
+    const now = new Date().toISOString();
+    const record: MaintenanceRecord = {
+      id: `MT-${vehicle.plateNo}-${Date.now()}`,
+      plateNo: vehicle.plateNo,
+      items: formItems.trim(),
+      cost,
+      date: now,
+      note: formNote.trim(),
+    };
+
+    const nextDate = new Date();
+    nextDate.setDate(nextDate.getDate() + 60);
+    const nextMaintenanceDate = nextDate.toISOString();
+
+    addMaintenanceRecord(vehicle.plateNo, record, nextMaintenanceDate);
+    addCost({
+      id: `COST-MT-${Date.now()}`,
+      shipmentId: vehicle.currentShipmentId ?? '',
+      type: CostType.Maintenance,
+      amount: cost,
+      date: now,
+      note: `${vehicle.plateNo} 保养：${formItems.trim()}`,
+    });
+
+    setFormItems('');
+    setFormCost('');
+    setFormNote('');
+    setShowForm(false);
+  }
+
   return (
     <article className="panel p-5">
       <div className="flex items-start justify-between gap-4">
@@ -180,6 +222,81 @@ function VehicleDetail({ vehicle, activeShipment }: { vehicle?: FleetVehicle; ac
         <p><span className="text-muted">上次保养：</span>{formatDateTime(vehicle.lastMaintenanceDate)}</p>
         <p><span className="text-muted">下次保养：</span>{formatDateTime(vehicle.nextMaintenanceDate)}</p>
       </div>
+
+      <div className="mt-5">
+        <div className="section-title">
+          <h2 className="flex items-center gap-1.5"><Wrench className="h-4 w-4" />保养记录</h2>
+          <button
+            className="filter-button is-active"
+            onClick={() => setShowForm((prev) => !prev)}
+            type="button"
+          >
+            {showForm ? '取消' : '登记保养'}
+          </button>
+        </div>
+
+        {showForm && (
+          <form className="mb-4 grid gap-3 rounded-lg border border-line bg-panel-muted p-4 text-sm" onSubmit={handleSubmit}>
+            <label className="grid gap-1">
+              <span className="text-muted text-xs font-semibold uppercase">保养项目</span>
+              <input
+                className="rounded-md border border-line bg-panel px-3 py-2 text-sm text-strong outline-none focus:border-accent"
+                placeholder="如：机油更换、滤芯更换"
+                required
+                value={formItems}
+                onChange={(e) => setFormItems(e.target.value)}
+              />
+            </label>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="grid gap-1">
+                <span className="text-muted text-xs font-semibold uppercase">费用（元）</span>
+                <input
+                  className="rounded-md border border-line bg-panel px-3 py-2 text-sm text-strong outline-none focus:border-accent"
+                  min="1"
+                  placeholder="0.00"
+                  required
+                  step="0.01"
+                  type="number"
+                  value={formCost}
+                  onChange={(e) => setFormCost(e.target.value)}
+                />
+              </label>
+              <label className="grid gap-1">
+                <span className="text-muted text-xs font-semibold uppercase">备注</span>
+                <input
+                  className="rounded-md border border-line bg-panel px-3 py-2 text-sm text-strong outline-none focus:border-accent"
+                  placeholder="可选"
+                  value={formNote}
+                  onChange={(e) => setFormNote(e.target.value)}
+                />
+              </label>
+            </div>
+            <button
+              className="mt-1 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+              type="submit"
+            >
+              提交并更新下次保养日期
+            </button>
+          </form>
+        )}
+
+        {vehicle.maintenanceRecords.length > 0 ? (
+          <div className="max-h-[260px] overflow-auto">
+            {vehicle.maintenanceRecords.map((record) => (
+              <div className="flex items-start justify-between gap-3 border-b border-line py-3 text-sm last:border-b-0" key={record.id}>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-strong">{record.items}</p>
+                  <p className="mt-0.5 text-xs text-muted">{formatDateTime(record.date)}{record.note ? ` · ${record.note}` : ''}</p>
+                </div>
+                <span className="shrink-0 font-semibold text-accent">¥{record.cost.toLocaleString('zh-CN')}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="py-3 text-center text-sm text-muted">暂无保养记录</p>
+        )}
+      </div>
+
       <div className="mt-5">
         <div className="section-title">
           <h2>里程趋势</h2>

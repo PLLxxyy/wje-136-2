@@ -107,6 +107,7 @@ function buildFleet(shipments: Shipment[]): FleetVehicle[] {
     const shipment = shipments.find((item, shipmentIndex) => shipmentIndex % plates.length === index && item.status === ShipmentStatus.InTransit);
     const status = shipment ? VehicleStatus.OnRoute : statusList[index % statusList.length];
     const mileageKm = 34200 + index * 4380;
+    const lastMaintenanceDate = daysFromNow(-42 - index * 3, 9);
 
     return {
       plateNo,
@@ -115,8 +116,18 @@ function buildFleet(shipments: Shipment[]): FleetVehicle[] {
       currentLocation: shipment?.currentLocation ?? { lat: 29.5 + index * 0.8, lng: 108.7 + index * 1.2 },
       currentShipmentId: shipment?.id,
       mileageKm,
-      lastMaintenanceDate: daysFromNow(-42 - index * 3, 9),
+      lastMaintenanceDate,
       nextMaintenanceDate: daysFromNow(18 + index * 2, 9),
+      maintenanceRecords: [
+        {
+          id: `MT-${plateNo}-1`,
+          plateNo,
+          items: index % 3 === 0 ? '机油更换、滤芯更换' : index % 3 === 1 ? '制动片更换、轮胎换位' : '空调系统检修、制冷剂补充',
+          cost: 1200 + (index % 5) * 380,
+          date: lastMaintenanceDate,
+          note: '常规保养',
+        },
+      ],
       mileageTrend: Array.from({ length: 10 }, (_, dayIndex) => ({
         date: daysFromNow(dayIndex - 9, 18),
         mileageKm: mileageKm - (9 - dayIndex) * (180 + index * 8),
